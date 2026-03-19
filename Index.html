@@ -1,0 +1,1947 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>천안 신축 공사 일정 관리</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #root { margin: 0; padding: 0; width: 100%; min-height: 100%; }
+    body { background: #f5f7fb; }
+    button, input, select, textarea { font-family: Arial, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useMemo, useRef, useState } = React;
+
+    /* ===================== 핵심 설정 ===================== */
+    const FONT_SCALE = 1.8;
+    const PROGRESS_FONT = 7;
+    const BAR_LABEL_FONT = 12;
+    const STORAGE_KEY = "cheonan-gantt-final-v3";
+
+    /* 밴드폭 최소화 */
+    const colWidth = 58;
+    const leftInfoWidth = 340;
+    /* ===================================================== */
+
+    const PROJECTS = ["전체", "DPAMS(D3)", "DK(D4)"];
+    const VENDORS = [
+      "전체",
+      "좋은건축",
+      "이강건설",
+      "라인이앤씨",
+      "에스티",
+      "퍼스트",
+      "디팜스",
+      "내부 PM",
+      "감리단",
+    ];
+    const STATUSES = ["대기", "진행중", "완료", "지연"];
+    const BASE_CATEGORIES = ["기획", "설계", "건축허가신청", "시공", "토목공사", "전기", "기계", "소방", "감리", "준공"];
+
+    const PROJECT_THEME = {
+      "DPAMS(D3)": {
+        soft: "#eaf2ff",
+        strong: "#2563eb",
+        bar: "#93c5fd",
+        summary: "#dbeafe",
+      },
+      "DK(D4)": {
+        soft: "#fff1e6",
+        strong: "#ea580c",
+        bar: "#fdba74",
+        summary: "#ffedd5",
+      },
+    };
+
+    const CATEGORY_COLORS = [
+      "#2563eb",
+      "#0891b2",
+      "#38bdf8",
+      "#84cc16",
+      "#16a34a",
+      "#7c3aed",
+      "#ea580c",
+      "#dc2626",
+      "#0f766e",
+      "#a16207",
+      "#be185d",
+      "#0ea5e9",
+    ];
+
+    const DEFAULT_TASKS = [
+      {
+        id: "1",
+        project: "DPAMS(D3)",
+        category: "기획",
+        task: "사업계획 및 예산안 확정",
+        owner: "내부 PM",
+        start: "2026-03-12",
+        end: "2026-03-20",
+        progress: 70,
+        status: "진행중",
+        note: "초기 일정 및 투자 방향 검토",
+      },
+      {
+        id: "2",
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "건축설계",
+        owner: "좋은건축",
+        start: "2026-02-19",
+        end: "2026-03-16",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "3",
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "전기설계",
+        owner: "라인이앤씨",
+        start: "2026-02-19",
+        end: "2026-03-16",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "4",
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "통신설계",
+        owner: "라인이앤씨",
+        start: "2026-02-19",
+        end: "2026-03-16",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "5",
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "소방설계",
+        owner: "라인이앤씨",
+        start: "2026-02-19",
+        end: "2026-03-16",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "6",
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "공조설계",
+        owner: "퍼스트",
+        start: "2026-02-19",
+        end: "2026-03-16",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "7",
+        project: "DPAMS(D3)",
+        category: "건축허가신청",
+        task: "건축허가 신청",
+        owner: "좋은건축",
+        start: "2026-03-20",
+        end: "2026-03-27",
+        progress: 0,
+        status: "대기",
+        note: "",
+      },
+      {
+        id: "8",
+        project: "DPAMS(D3)",
+        category: "건축 검토 및 시공사 선정",
+        task: "건축 검토 및 시공사 선정",
+        owner: "디팜스",
+        start: "2026-03-27",
+        end: "2026-03-30",
+        progress: 0,
+        status: "대기",
+        note: "",
+      },
+      {
+        id: "9",
+        project: "DK(D4)",
+        category: "시공",
+        task: "착공 준비",
+        owner: "내부 PM",
+        start: "2026-05-18",
+        end: "2026-05-25",
+        progress: 100,
+        status: "완료",
+        note: "",
+      },
+      {
+        id: "10",
+        project: "DK(D4)",
+        category: "토목공사",
+        task: "토목공사 전체",
+        owner: "이강건설",
+        start: "2026-05-18",
+        end: "2026-07-13",
+        progress: 0,
+        status: "대기",
+        note: "",
+      },
+    ];
+
+    function toISODate(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function cleanValue(value, fallback = "") {
+      return String(value ?? fallback).trim();
+    }
+
+    function normalizeProject(project) {
+      const p = cleanValue(project, "DPAMS(D3)");
+      if (p === "D3" || p === "DPAMS" || p === "DPAMS D3") return "DPAMS(D3)";
+      if (p === "D4" || p === "DK" || p === "DK D4") return "DK(D4)";
+      return p || "DPAMS(D3)";
+    }
+
+    function normalizeCategory(category) {
+      return cleanValue(category, "설계") || "설계";
+    }
+
+    function normalizeStatus(status) {
+      const s = cleanValue(status, "대기");
+      return STATUSES.includes(s) ? s : "대기";
+    }
+
+    function normalizeTask(raw, fallbackId) {
+      return {
+        id: String(raw.id ?? fallbackId),
+        project: normalizeProject(raw.project),
+        category: normalizeCategory(raw.category),
+        task: cleanValue(raw.task),
+        owner: cleanValue(raw.owner, "내부 PM"),
+        start: cleanValue(raw.start, toISODate(new Date())),
+        end: cleanValue(raw.end, toISODate(new Date())),
+        progress: Math.max(0, Math.min(100, Number(raw.progress || 0))),
+        status: normalizeStatus(raw.status),
+        note: cleanValue(raw.note, ""),
+      };
+    }
+
+    function applyDelayStatus(task) {
+      const today = new Date();
+      const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const end = new Date(task.end);
+      if (task.status !== "완료" && end < todayOnly) {
+        return { ...task, status: "지연" };
+      }
+      return task;
+    }
+
+    function formatMD(dateString) {
+      const d = new Date(dateString);
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    function daysBetween(a, b) {
+      return Math.round((new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24)) + 1;
+    }
+
+    function getWeekStart(date) {
+      const d = new Date(date);
+      const day = d.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function getTimelineRange(tasks) {
+      if (!tasks.length) {
+        const today = new Date();
+        const start = new Date(today);
+        const end = new Date(today);
+        start.setDate(start.getDate() - 7);
+        end.setDate(end.getDate() + 84);
+        return { start, end };
+      }
+      const starts = tasks.map((t) => new Date(t.start).getTime());
+      const ends = tasks.map((t) => new Date(t.end).getTime());
+      const min = new Date(Math.min(...starts));
+      const max = new Date(Math.max(...ends));
+      min.setDate(min.getDate() - 7);
+      max.setDate(max.getDate() + 21);
+      return { start: min, end: max };
+    }
+
+    function buildWeeks(tasks) {
+      const { start, end } = getTimelineRange(tasks);
+      const weeks = [];
+      const cursor = getWeekStart(start);
+      while (cursor <= end) {
+        const ws = new Date(cursor);
+        const we = new Date(cursor);
+        we.setDate(we.getDate() + 6);
+        weeks.push({
+          start: new Date(ws),
+          end: new Date(we),
+          label: `${ws.getMonth() + 1}/${ws.getDate()}`,
+        });
+        cursor.setDate(cursor.getDate() + 7);
+      }
+      return weeks;
+    }
+
+    function getWeekIndex(date, weeks) {
+      const target = new Date(date).getTime();
+      return weeks.findIndex((w) => target >= w.start.getTime() && target <= w.end.getTime());
+    }
+
+    function getBarPosition(item, weeks, width) {
+      const startIndex = Math.max(0, getWeekIndex(item.start, weeks));
+      const endIndex = Math.max(startIndex, getWeekIndex(item.end, weeks));
+      return {
+        left: startIndex * width,
+        width: Math.max((endIndex - startIndex + 1) * width - 6, 40),
+      };
+    }
+
+    function parseCsvLine(line) {
+      return (
+        line
+          .match(/("([^"]|"")*"|[^,]+)/g)
+          ?.map((c) => c.replace(/^"|"$/g, "").replace(/""/g, '"').trim()) || []
+      );
+    }
+
+    function statusBadgeStyle(status) {
+      if (status === "완료") {
+        return { background: "#ecfdf3", color: "#027a48", border: "1px solid #abefc6" };
+      }
+      if (status === "지연") {
+        return { background: "#fef3f2", color: "#b42318", border: "1px solid #fecdca" };
+      }
+      if (status === "진행중") {
+        return { background: "#eff8ff", color: "#175cd3", border: "1px solid #b2ddff" };
+      }
+      return { background: "#f2f4f7", color: "#344054", border: "1px solid #d0d5dd" };
+    }
+
+    function statusFillColor(status, defaultColor) {
+      if (status === "완료") return "#9dd9ae";
+      if (status === "지연") return "#f3a6a6";
+      if (status === "진행중") return defaultColor;
+      return "#d1d5db";
+    }
+
+    function progressTextColor(progress) {
+      const value = Number(progress || 0);
+      if (value >= 100) return "#027a48";
+      if (value >= 70) return "#175cd3";
+      if (value >= 30) return "#b54708";
+      if (value > 0) return "#b42318";
+      return "#667085";
+    }
+
+    function dedupeTasks(list) {
+      const map = new Map();
+      list.forEach((t) => {
+        const key = `${t.project}__${t.category}__${t.task}__${t.start}__${t.end}`;
+        if (!map.has(key)) map.set(key, t);
+      });
+      return Array.from(map.values());
+    }
+
+    function App() {
+      const [tasks, setTasks] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          const initial = saved ? JSON.parse(saved) : DEFAULT_TASKS;
+          return dedupeTasks(
+            initial.map((item, index) => applyDelayStatus(normalizeTask(item, `seed_${index}`)))
+          );
+        } catch {
+          return DEFAULT_TASKS.map((item, index) =>
+            applyDelayStatus(normalizeTask(item, `seed_${index}`))
+          );
+        }
+      });
+
+      const [panelOpen, setPanelOpen] = useState(true);
+      const [hideCompleted, setHideCompleted] = useState(false);
+      const [projectFilter, setProjectFilter] = useState("전체");
+      const [ownerFilter, setOwnerFilter] = useState("전체");
+      const [statusFilter, setStatusFilter] = useState("전체");
+      const [search, setSearch] = useState("");
+      const [collapsedGroups, setCollapsedGroups] = useState({});
+      const [form, setForm] = useState({
+        project: "DPAMS(D3)",
+        category: "설계",
+        task: "",
+        owner: "좋은건축",
+        start: "2026-03-16",
+        end: "2026-03-20",
+        progress: 0,
+        status: "대기",
+        note: "",
+      });
+
+      const fileInputRef = useRef(null);
+      const ganttRef = useRef(null);
+
+      useEffect(() => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+      }, [tasks]);
+
+      const availableCategories = useMemo(() => {
+        const set = new Set(BASE_CATEGORIES);
+        tasks.forEach((t) => set.add(normalizeCategory(t.category)));
+        return Array.from(set);
+      }, [tasks]);
+
+      const categoryColorMap = useMemo(() => {
+        const map = {};
+        availableCategories.forEach((category, index) => {
+          map[category] = CATEGORY_COLORS[index % CATEGORY_COLORS.length];
+        });
+        return map;
+      }, [availableCategories]);
+
+      const filteredTasks = useMemo(() => {
+        return tasks.filter((t) => {
+          if (projectFilter !== "전체" && t.project !== projectFilter) return false;
+          if (ownerFilter !== "전체" && t.owner !== ownerFilter) return false;
+          if (statusFilter !== "전체" && t.status !== statusFilter) return false;
+          if (hideCompleted && t.status === "완료") return false;
+          if (search) {
+            const keyword = `${t.project} ${t.category} ${t.task} ${t.owner} ${t.note}`.toLowerCase();
+            if (!keyword.includes(search.toLowerCase())) return false;
+          }
+          return true;
+        });
+      }, [tasks, projectFilter, ownerFilter, statusFilter, hideCompleted, search]);
+
+      const weeks = useMemo(() => buildWeeks(filteredTasks.length ? filteredTasks : tasks), [filteredTasks, tasks]);
+
+      const summary = useMemo(() => {
+        return {
+          total: tasks.length,
+          doing: tasks.filter((t) => t.status === "진행중").length,
+          done: tasks.filter((t) => t.status === "완료").length,
+          delayed: tasks.filter((t) => t.status === "지연").length,
+        };
+      }, [tasks]);
+
+      const projectSummary = useMemo(() => {
+        return PROJECTS.filter((p) => p !== "전체")
+          .map((project) => {
+            const items = filteredTasks.filter((t) => t.project === project);
+            if (!items.length) return null;
+            const avg = Math.round(
+              items.reduce((sum, t) => sum + Number(t.progress || 0), 0) / items.length
+            );
+            const delayed = items.filter((t) => t.status === "지연").length;
+            return { project, count: items.length, avg, delayed };
+          })
+          .filter(Boolean);
+      }, [filteredTasks]);
+
+      const groupedData = useMemo(() => {
+        return PROJECTS.filter((p) => p !== "전체")
+          .map((project) => {
+            const projectItems = filteredTasks.filter((t) => t.project === project);
+            if (!projectItems.length) return null;
+
+            const uniqueCategories = Array.from(
+              new Set(projectItems.map((t) => normalizeCategory(t.category)))
+            );
+
+            const orderedCategories = [
+              ...availableCategories.filter((c) => uniqueCategories.includes(c)),
+              ...uniqueCategories.filter((c) => !availableCategories.includes(c)),
+            ];
+
+            const groups = orderedCategories
+              .map((category) => {
+                const items = projectItems.filter((t) => normalizeCategory(t.category) === category);
+                if (!items.length) return null;
+
+                const starts = items.map((t) => new Date(t.start).getTime());
+                const ends = items.map((t) => new Date(t.end).getTime());
+                const avg = Math.round(
+                  items.reduce((sum, t) => sum + Number(t.progress || 0), 0) / items.length
+                );
+                const delayed = items.filter((t) => t.status === "지연").length;
+
+                return {
+                  project,
+                  category,
+                  color: categoryColorMap[category],
+                  items,
+                  key: `${project}__${category}`,
+                  summaryTask: {
+                    project,
+                    category,
+                    start: toISODate(new Date(Math.min(...starts))),
+                    end: toISODate(new Date(Math.max(...ends))),
+                    progress: avg,
+                    delayed,
+                  },
+                };
+              })
+              .filter(Boolean);
+
+            return groups.length ? { project, groups } : null;
+          })
+          .filter(Boolean);
+      }, [filteredTasks, availableCategories, categoryColorMap]);
+
+      const allGroupKeys = useMemo(
+        () => groupedData.flatMap((projectRow) => projectRow.groups.map((g) => g.key)),
+        [groupedData]
+      );
+
+      const clearAllTasks = () => {
+        if (!window.confirm("현재 데이터를 모두 삭제할까요?")) return;
+        localStorage.removeItem(STORAGE_KEY);
+        setTasks([]);
+        setProjectFilter("전체");
+        setOwnerFilter("전체");
+        setStatusFilter("전체");
+        setSearch("");
+        setHideCompleted(false);
+        alert("전체 데이터가 삭제됐어.");
+      };
+
+      const resetAll = () => {
+        localStorage.removeItem(STORAGE_KEY);
+        setTasks(
+          DEFAULT_TASKS.map((item, index) =>
+            applyDelayStatus(normalizeTask(item, `seed_${index}`))
+          )
+        );
+        setProjectFilter("전체");
+        setOwnerFilter("전체");
+        setStatusFilter("전체");
+        setSearch("");
+        setHideCompleted(false);
+      };
+
+      const collapseAllGroups = () => {
+        const next = {};
+        allGroupKeys.forEach((key) => {
+          next[key] = true;
+        });
+        setCollapsedGroups(next);
+      };
+
+      const expandAllGroups = () => {
+        setCollapsedGroups({});
+      };
+
+      const addTask = () => {
+        if (!form.task.trim()) {
+          alert("업무명을 입력해줘.");
+          return;
+        }
+        if (form.end < form.start) {
+          alert("종료일이 시작일보다 빠를 수 없어.");
+          return;
+        }
+
+        const newTask = applyDelayStatus(
+          normalizeTask(
+            {
+              ...form,
+              id: Date.now(),
+              progress: Number(form.progress),
+            },
+            Date.now()
+          )
+        );
+
+        setTasks((prev) => dedupeTasks([...prev, newTask]));
+        setForm((prev) => ({
+          ...prev,
+          task: "",
+          note: "",
+          progress: 0,
+          status: "대기",
+        }));
+      };
+
+      const quickUpdate = (id, field, value) => {
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === id
+              ? applyDelayStatus(
+                  normalizeTask(
+                    { ...t, [field]: field === "progress" ? Number(value) : value },
+                    t.id
+                  )
+                )
+              : t
+          )
+        );
+      };
+
+      const deleteTask = (id) => {
+        setTasks((prev) => prev.filter((t) => t.id !== id));
+      };
+
+      const handleCsvUpload = (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const text = String(e.target?.result || "").replace(/^\uFEFF/, "");
+            const lines = text.split(/\r?\n/).filter(Boolean);
+
+            const parsed = lines
+              .slice(1)
+              .map((line, index) => {
+                const cols = parseCsvLine(line);
+                return applyDelayStatus(
+                  normalizeTask(
+                    {
+                      id: `${Date.now()}_${index}`,
+                      project: cols[0] || "DPAMS(D3)",
+                      category: cols[1] || "설계",
+                      task: cols[2] || "",
+                      owner: cols[3] || "내부 PM",
+                      start: cols[4] || toISODate(new Date()),
+                      end: cols[5] || toISODate(new Date()),
+                      progress: Number(cols[7] || 0),
+                      status: cols[8] || "대기",
+                      note: cols[9] || "",
+                    },
+                    `${Date.now()}_${index}`
+                  )
+                );
+              })
+              .filter((t) => t.task);
+
+            const deduped = dedupeTasks(parsed);
+
+            if (!deduped.length) {
+              alert("업로드된 파일에서 업무명을 찾지 못했어.");
+              return;
+            }
+
+            localStorage.removeItem(STORAGE_KEY);
+            setTasks(deduped);
+            setProjectFilter("전체");
+            setOwnerFilter("전체");
+            setStatusFilter("전체");
+            setSearch("");
+            setHideCompleted(false);
+
+            alert(`CSV 업로드 완료: ${deduped.length}개 항목 반영`);
+          } catch {
+            alert("CSV 형식을 읽지 못했어. 다운로드한 형식으로 다시 저장해서 올려줘.");
+          }
+        };
+
+        reader.readAsText(file, "utf-8");
+        event.target.value = "";
+      };
+
+      const downloadCsv = () => {
+        const headers = [
+          "프로젝트",
+          "공종",
+          "업무명",
+          "업체명",
+          "시작일",
+          "종료일",
+          "기간(일)",
+          "진행률(%)",
+          "상태",
+          "비고",
+        ];
+
+        const rows = tasks.map((t) => [
+          t.project,
+          t.category,
+          t.task,
+          t.owner,
+          t.start,
+          t.end,
+          daysBetween(t.start, t.end),
+          t.progress,
+          t.status,
+          t.note,
+        ]);
+
+        const csv = [headers, ...rows]
+          .map((row) => row.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+          .join("\r\n");
+
+        const blob = new Blob(["\uFEFF" + csv], {
+          type: "text/csv;charset=utf-8;",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `cheonan_gantt_${toISODate(new Date())}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      };
+
+      const handlePrintPdf = () => {
+        const target = ganttRef.current;
+        if (!target) return;
+
+        const printWindow = window.open("", "_blank", "width=1800,height=1100");
+        if (!printWindow) {
+          alert("팝업이 차단되어 있어. 팝업 허용 후 다시 시도해줘.");
+          return;
+        }
+
+        const html = `
+          <html>
+            <head>
+              <title>천안 신축 공사 일정표</title>
+              <style>
+                body { font-family: Arial, sans-serif; margin: 0; padding: 12px; color: #111827; }
+                h1 { margin: 0 0 8px 0; font-size: 28px; }
+                .sub { color: #667085; margin-bottom: 12px; font-size: 16px; }
+                * { box-sizing: border-box; }
+                @media print {
+                  body { padding: 6mm; }
+                }
+              </style>
+            </head>
+            <body>
+              <h1>천안 신축 공사 일정표</h1>
+              <div class="sub">프로젝트 필터: ${projectFilter}</div>
+              ${target.innerHTML}
+            </body>
+          </html>
+        `;
+
+        printWindow.document.open();
+        printWindow.document.write(html);
+        printWindow.document.close();
+        printWindow.focus();
+        setTimeout(() => {
+          printWindow.print();
+        }, 500);
+      };
+
+      const todayWeekIndex = weeks.findIndex((w) => {
+        const now = new Date();
+        return now >= w.start && now <= w.end;
+      });
+
+      return (
+        <div
+          style={{
+            minHeight: "100vh",
+            background: "#f5f7fb",
+            padding: 8,
+            fontFamily: "Arial, sans-serif",
+            color: "#111827",
+            boxSizing: "border-box",
+          }}
+        >
+          <div style={{ width: "100%", display: "grid", gap: 10 }}>
+            <div
+              style={{
+                background: "#fff",
+                border: "1px solid #e5e7eb",
+                borderRadius: 16,
+                padding: 14,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 14,
+                  alignItems: "flex-start",
+                  flexWrap: "wrap",
+                }}
+              >
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 22 * FONT_SCALE, fontWeight: 800 }}>
+                    천안 신축 공사 일정 관리
+                  </h1>
+                  <div style={{ marginTop: 8, color: "#667085", fontSize: 8 * FONT_SCALE, fontWeight: 600 }}>
+                    보고용 가독성 강화 · 주단위 간트 · 공종 요약 바
+                  </div>
+
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+                    <div style={{ padding: "8px 14px", borderRadius: 999, background: "#f2f4f7", fontSize: 8 * FONT_SCALE, fontWeight: 800 }}>
+                      전체 {summary.total}
+                    </div>
+                    <div
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: 999,
+                        background: "#eff8ff",
+                        color: "#175cd3",
+                        fontSize: 8 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      진행중 {summary.doing}
+                    </div>
+                    <div
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: 999,
+                        background: "#ecfdf3",
+                        color: "#027a48",
+                        fontSize: 8 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      완료 {summary.done}
+                    </div>
+                    <div
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: 999,
+                        background: "#fef3f2",
+                        color: "#b42318",
+                        fontSize: 8 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      지연 {summary.delayed}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+                    <button
+                      onClick={() => setProjectFilter("전체")}
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: "1px solid #d1d5db",
+                        background: projectFilter === "전체" ? "#111827" : "#fff",
+                        color: projectFilter === "전체" ? "#fff" : "#111827",
+                        fontSize: 7 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      전체보기
+                    </button>
+                    <button
+                      onClick={() => setProjectFilter("DPAMS(D3)")}
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: "1px solid #93c5fd",
+                        background: projectFilter === "DPAMS(D3)" ? "#2563eb" : "#fff",
+                        color: projectFilter === "DPAMS(D3)" ? "#fff" : "#2563eb",
+                        fontSize: 7 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      D3만 보기
+                    </button>
+                    <button
+                      onClick={() => setProjectFilter("DK(D4)")}
+                      style={{
+                        padding: "8px 12px",
+                        borderRadius: 8,
+                        cursor: "pointer",
+                        border: "1px solid #fdba74",
+                        background: projectFilter === "DK(D4)" ? "#ea580c" : "#fff",
+                        color: projectFilter === "DK(D4)" ? "#fff" : "#ea580c",
+                        fontSize: 7 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      D4만 보기
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    onClick={() => setPanelOpen((p) => !p)}
+                    style={{ padding: "8px 12px", cursor: "pointer", fontSize: 7 * FONT_SCALE, fontWeight: 800 }}
+                  >
+                    {panelOpen ? "관리 패널 숨기기" : "관리 패널 열기"}
+                  </button>
+
+                  <button
+                    onClick={() => setHideCompleted((prev) => !prev)}
+                    style={{
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      background: hideCompleted ? "#111827" : "#fff",
+                      color: hideCompleted ? "#fff" : "#111827",
+                      border: "1px solid #d1d5db",
+                      fontSize: 7 * FONT_SCALE,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {hideCompleted ? "완료 숨기기 ON" : "완료 숨기기 OFF"}
+                  </button>
+
+                  <button
+                    onClick={downloadCsv}
+                    style={{ padding: "8px 12px", cursor: "pointer", fontSize: 7 * FONT_SCALE, fontWeight: 800 }}
+                  >
+                    CSV 다운로드
+                  </button>
+
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{ padding: "8px 12px", cursor: "pointer", fontSize: 7 * FONT_SCALE, fontWeight: 800 }}
+                  >
+                    CSV 업로드
+                  </button>
+
+                  <button
+                    onClick={clearAllTasks}
+                    style={{
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      background: "#fff",
+                      color: "#b42318",
+                      border: "1px solid #fda29b",
+                      fontSize: 7 * FONT_SCALE,
+                      fontWeight: 800,
+                    }}
+                  >
+                    전체 클리어
+                  </button>
+
+                  <button
+                    onClick={handlePrintPdf}
+                    style={{
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      background: "#111827",
+                      color: "#fff",
+                      border: "1px solid #111827",
+                      fontSize: 7 * FONT_SCALE,
+                      fontWeight: 800,
+                    }}
+                  >
+                    PDF 저장
+                  </button>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv"
+                    style={{ display: "none" }}
+                    onChange={handleCsvUpload}
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${Math.max(projectSummary.length, 1)}, minmax(240px, 1fr))`,
+                  gap: 10,
+                  marginTop: 16,
+                }}
+              >
+                {projectSummary.map((item) => (
+                  <div
+                    key={item.project}
+                    style={{
+                      background: PROJECT_THEME[item.project].summary,
+                      border: `1px solid ${PROJECT_THEME[item.project].bar}`,
+                      borderRadius: 12,
+                      padding: 12,
+                    }}
+                  >
+                    <div style={{ fontSize: 9 * FONT_SCALE, color: PROJECT_THEME[item.project].strong, fontWeight: 800 }}>
+                      {item.project}
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 8 * FONT_SCALE, fontWeight: 800 }}>
+                      <span>항목 {item.count}</span>
+                      <span>평균 {item.avg}%</span>
+                    </div>
+                    <div
+                      style={{
+                        marginTop: 8,
+                        height: 8,
+                        background: "rgba(255,255,255,0.7)",
+                        borderRadius: 999,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${item.avg}%`,
+                          height: "100%",
+                          background: PROJECT_THEME[item.project].strong,
+                        }}
+                      />
+                    </div>
+                    <div style={{ marginTop: 8, fontSize: 7 * FONT_SCALE, color: item.delayed ? "#b42318" : "#667085", fontWeight: 700 }}>
+                      지연 {item.delayed}건
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: panelOpen ? "285px minmax(0, 1fr)" : "1fr",
+                gap: 10,
+              }}
+            >
+              {panelOpen && (
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 10,
+                    alignSelf: "start",
+                    position: "sticky",
+                    top: 8,
+                  }}
+                >
+                  <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 14 }}>
+                    <h2 style={{ marginTop: 0, marginBottom: 12, fontSize: 11 * FONT_SCALE, fontWeight: 800 }}>항목 등록</h2>
+
+                    <div style={{ display: "grid", gap: 10, fontSize: 7 * FONT_SCALE }}>
+                      <label style={{ fontWeight: 800 }}>
+                        프로젝트
+                        <select
+                          value={form.project}
+                          onChange={(e) => setForm({ ...form, project: e.target.value })}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        >
+                          {PROJECTS.filter((p) => p !== "전체").map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        공종
+                        <input
+                          value={form.category}
+                          onChange={(e) => setForm({ ...form, category: e.target.value })}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            boxSizing: "border-box",
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                          placeholder="공종 자유입력"
+                        />
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        업체명
+                        <select
+                          value={form.owner}
+                          onChange={(e) => setForm({ ...form, owner: e.target.value })}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        >
+                          {VENDORS.filter((v) => v !== "전체").map((v) => (
+                            <option key={v} value={v}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        업무명
+                        <input
+                          value={form.task}
+                          onChange={(e) => setForm({ ...form, task: e.target.value })}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            boxSizing: "border-box",
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        />
+                      </label>
+
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                        <label style={{ fontWeight: 800 }}>
+                          시작일
+                          <input
+                            type="date"
+                            value={form.start}
+                            onChange={(e) => setForm({ ...form, start: e.target.value })}
+                            style={{
+                              width: "100%",
+                              height: 36,
+                              marginTop: 6,
+                              boxSizing: "border-box",
+                              fontSize: 6 * FONT_SCALE,
+                              padding: "0 6px",
+                              borderRadius: 8,
+                              border: "1px solid #d0d5dd",
+                            }}
+                          />
+                        </label>
+
+                        <label style={{ fontWeight: 800 }}>
+                          종료일
+                          <input
+                            type="date"
+                            value={form.end}
+                            onChange={(e) => setForm({ ...form, end: e.target.value })}
+                            style={{
+                              width: "100%",
+                              height: 36,
+                              marginTop: 6,
+                              boxSizing: "border-box",
+                              fontSize: 6 * FONT_SCALE,
+                              padding: "0 6px",
+                              borderRadius: 8,
+                              border: "1px solid #d0d5dd",
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                        <label style={{ fontWeight: 800 }}>
+                          진행률
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={form.progress}
+                            onChange={(e) => setForm({ ...form, progress: e.target.value })}
+                            style={{
+                              width: "100%",
+                              height: 36,
+                              marginTop: 6,
+                              boxSizing: "border-box",
+                              fontSize: 7 * FONT_SCALE,
+                              padding: "0 8px",
+                              borderRadius: 8,
+                              border: "1px solid #d0d5dd",
+                            }}
+                          />
+                        </label>
+
+                        <label style={{ fontWeight: 800 }}>
+                          상태
+                          <select
+                            value={form.status}
+                            onChange={(e) => setForm({ ...form, status: e.target.value })}
+                            style={{
+                              width: "100%",
+                              height: 38,
+                              marginTop: 6,
+                              fontSize: 7 * FONT_SCALE,
+                              padding: "0 8px",
+                              borderRadius: 8,
+                              border: "1px solid #d0d5dd",
+                            }}
+                          >
+                            {STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <label style={{ fontWeight: 800 }}>
+                        비고
+                        <textarea
+                          value={form.note}
+                          onChange={(e) => setForm({ ...form, note: e.target.value })}
+                          rows={4}
+                          style={{
+                            width: "100%",
+                            marginTop: 6,
+                            boxSizing: "border-box",
+                            fontSize: 6 * FONT_SCALE,
+                            padding: 8,
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                            resize: "vertical",
+                          }}
+                        />
+                      </label>
+
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          onClick={addTask}
+                          style={{
+                            padding: "8px 12px",
+                            cursor: "pointer",
+                            fontSize: 7 * FONT_SCALE,
+                            fontWeight: 800,
+                          }}
+                        >
+                          등록
+                        </button>
+                        <button
+                          onClick={resetAll}
+                          style={{
+                            padding: "8px 12px",
+                            cursor: "pointer",
+                            fontSize: 7 * FONT_SCALE,
+                            fontWeight: 800,
+                          }}
+                        >
+                          기본값 복원
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 14 }}>
+                    <h2 style={{ marginTop: 0, marginBottom: 12, fontSize: 11 * FONT_SCALE, fontWeight: 800 }}>필터</h2>
+
+                    <div style={{ display: "grid", gap: 10, fontSize: 7 * FONT_SCALE }}>
+                      <label style={{ fontWeight: 800 }}>
+                        프로젝트
+                        <select
+                          value={projectFilter}
+                          onChange={(e) => setProjectFilter(e.target.value)}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        >
+                          {PROJECTS.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        업체명
+                        <select
+                          value={ownerFilter}
+                          onChange={(e) => setOwnerFilter(e.target.value)}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        >
+                          {VENDORS.map((v) => (
+                            <option key={v} value={v}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        상태
+                        <select
+                          value={statusFilter}
+                          onChange={(e) => setStatusFilter(e.target.value)}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        >
+                          <option value="전체">전체</option>
+                          {STATUSES.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ fontWeight: 800 }}>
+                        검색
+                        <input
+                          value={search}
+                          onChange={(e) => setSearch(e.target.value)}
+                          style={{
+                            width: "100%",
+                            height: 38,
+                            marginTop: 6,
+                            boxSizing: "border-box",
+                            fontSize: 7 * FONT_SCALE,
+                            padding: "0 8px",
+                            borderRadius: 8,
+                            border: "1px solid #d0d5dd",
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div
+                ref={ganttRef}
+                style={{
+                  background: "#fff",
+                  border: "1px solid #e5e7eb",
+                  borderRadius: 16,
+                  padding: 10,
+                  overflow: "hidden",
+                  minWidth: 0,
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    marginBottom: 8,
+                  }}
+                >
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 16 * FONT_SCALE, fontWeight: 800 }}>공정 간트차트</h2>
+                    <div style={{ marginTop: 4, color: "#667085", fontSize: 7 * FONT_SCALE, fontWeight: 600 }}>
+                      주단위 요약 + 공종 대표 바 + 세부 작업 접기/펼치기
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <button
+                      onClick={collapseAllGroups}
+                      style={{
+                        padding: "8px 12px",
+                        cursor: "pointer",
+                        background: "#111827",
+                        color: "#fff",
+                        border: "1px solid #111827",
+                        fontSize: 7 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      전체 항목 접기
+                    </button>
+
+                    <button
+                      onClick={expandAllGroups}
+                      style={{
+                        padding: "8px 12px",
+                        cursor: "pointer",
+                        fontSize: 7 * FONT_SCALE,
+                        fontWeight: 800,
+                      }}
+                    >
+                      전체 항목 펼치기
+                    </button>
+
+                    <div style={{ fontSize: 6 * FONT_SCALE, color: "#667085", fontWeight: 700 }}>
+                      회색 선: 주 단위 · 빨간 점선: 현재 주
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ overflow: "auto", border: "1px solid #e5e7eb", borderRadius: 14 }}>
+                  <div style={{ minWidth: leftInfoWidth + weeks.length * colWidth }}>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: `${leftInfoWidth}px repeat(${weeks.length}, ${colWidth}px)`,
+                        position: "sticky",
+                        top: 0,
+                        zIndex: 100,
+                        background: "#f8fafc",
+                        borderBottom: "1px solid #e5e7eb",
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: 8,
+                          fontWeight: 800,
+                          borderRight: "1px solid #e5e7eb",
+                          fontSize: 8 * FONT_SCALE,
+                          position: "sticky",
+                          left: 0,
+                          zIndex: 110,
+                          background: "#f8fafc",
+                        }}
+                      >
+                        프로젝트 / 공종 / 업무
+                      </div>
+
+                      {weeks.map((w, index) => (
+                        <div
+                          key={`${w.label}_${index}`}
+                          style={{
+                            padding: "6px 1px",
+                            borderRight: "1px solid #eef2f6",
+                            textAlign: "center",
+                            background: index === todayWeekIndex ? "#fff1f2" : "#f8fafc",
+                            whiteSpace: "nowrap",
+                            wordBreak: "keep-all",
+                            overflow: "hidden",
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontWeight: 800,
+                              fontSize: 7 * FONT_SCALE,
+                              lineHeight: 1.1,
+                              whiteSpace: "nowrap",
+                              wordBreak: "keep-all",
+                            }}
+                          >
+                            {w.label}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 5 * FONT_SCALE,
+                              color: "#667085",
+                              marginTop: 1,
+                              fontWeight: 700,
+                              whiteSpace: "nowrap",
+                              wordBreak: "keep-all",
+                            }}
+                          >
+                            주차
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {!groupedData.length ? (
+                      <div style={{ padding: 40, textAlign: "center", color: "#667085", fontSize: 8 * FONT_SCALE }}>
+                        조건에 맞는 일정이 없음
+                      </div>
+                    ) : (
+                      groupedData.map((projectRow) => {
+                        const projectColor = PROJECT_THEME[projectRow.project] || PROJECT_THEME["DPAMS(D3)"];
+                        return (
+                          <div key={projectRow.project}>
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: `${leftInfoWidth}px repeat(${weeks.length}, ${colWidth}px)`,
+                                background: projectColor.soft,
+                                borderBottom: `1px solid ${projectColor.bar}`,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  height: 40,
+                                  padding: "0 8px",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  fontWeight: 800,
+                                  fontSize: 9 * FONT_SCALE,
+                                  color: projectColor.strong,
+                                  borderRight: "1px solid rgba(0,0,0,0.05)",
+                                  position: "sticky",
+                                  left: 0,
+                                  zIndex: 80,
+                                  background: projectColor.soft,
+                                }}
+                              >
+                                {projectRow.project}
+                              </div>
+                              <div style={{ gridColumn: `2 / span ${weeks.length}`, height: 40 }} />
+                            </div>
+
+                            {projectRow.groups.map((group) => {
+                              const collapsed = !!collapsedGroups[group.key];
+                              const summaryPos = getBarPosition(group.summaryTask, weeks, colWidth);
+
+                              return (
+                                <div key={group.key}>
+                                  <div
+                                    style={{
+                                      display: "grid",
+                                      gridTemplateColumns: `${leftInfoWidth}px repeat(${weeks.length}, ${colWidth}px)`,
+                                      borderBottom: "1px solid #e5e7eb",
+                                      background: "#fcfcfd",
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        padding: 8,
+                                        borderRight: "1px solid #e5e7eb",
+                                        position: "sticky",
+                                        left: 0,
+                                        background: "#fcfcfd",
+                                        zIndex: 70,
+                                      }}
+                                    >
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          justifyContent: "space-between",
+                                          gap: 6,
+                                          alignItems: "center",
+                                        }}
+                                      >
+                                        <div>
+                                          <div
+                                            style={{
+                                              fontWeight: 800,
+                                              fontSize: 9 * FONT_SCALE,
+                                              color: group.color,
+                                              display: "flex",
+                                              alignItems: "center",
+                                              gap: 6,
+                                            }}
+                                          >
+                                            <span style={{ fontSize: 11 * FONT_SCALE, lineHeight: 1 }}>
+                                              {collapsed ? "▶" : "▼"}
+                                            </span>
+                                            <span>{group.category}</span>
+                                          </div>
+
+                                          <div style={{ fontSize: 6 * FONT_SCALE, color: "#667085", marginTop: 4, fontWeight: 700 }}>
+                                            총 {group.items.length}건 · 평균 {group.summaryTask.progress}%
+                                            {group.summaryTask.delayed ? ` · 지연 ${group.summaryTask.delayed}건` : ""}
+                                          </div>
+                                        </div>
+
+                                        <button
+                                          onClick={() =>
+                                            setCollapsedGroups((prev) => ({
+                                              ...prev,
+                                              [group.key]: !prev[group.key],
+                                            }))
+                                          }
+                                          style={{ padding: "6px 8px", cursor: "pointer", fontSize: 6 * FONT_SCALE, fontWeight: 800 }}
+                                        >
+                                          {collapsed ? "펼치기" : "접기"}
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    <div
+                                      style={{
+                                        gridColumn: `2 / span ${weeks.length}`,
+                                        position: "relative",
+                                        height: 52,
+                                      }}
+                                    >
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          inset: 0,
+                                          display: "grid",
+                                          gridTemplateColumns: `repeat(${weeks.length}, ${colWidth}px)`,
+                                        }}
+                                      >
+                                        {weeks.map((w, idx) => (
+                                          <div
+                                            key={`${w.label}_${idx}`}
+                                            style={{
+                                              borderRight: "1px solid #f2f4f7",
+                                              background: idx === todayWeekIndex ? "rgba(239,68,68,0.04)" : undefined,
+                                            }}
+                                          />
+                                        ))}
+                                      </div>
+
+                                      <div
+                                        style={{
+                                          position: "absolute",
+                                          top: 12,
+                                          left: summaryPos.left + 3,
+                                          width: summaryPos.width,
+                                          height: 24,
+                                          background: "#e5e7eb",
+                                          borderRadius: 999,
+                                          overflow: "hidden",
+                                        }}
+                                      >
+                                        <div
+                                          style={{
+                                            position: "absolute",
+                                            inset: 0,
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "space-between",
+                                            padding: "0 8px",
+                                            fontWeight: 800,
+                                            color: "#111827",
+                                          }}
+                                        >
+                                          <span
+                                            style={{
+                                              fontSize: BAR_LABEL_FONT * FONT_SCALE,
+                                              whiteSpace: "nowrap",
+                                              overflow: "hidden",
+                                              textOverflow: "ellipsis",
+                                              maxWidth: "70%",
+                                            }}
+                                          >
+                                            {group.category} 전체
+                                          </span>
+                                          <span
+                                            style={{
+                                              fontSize: PROGRESS_FONT * FONT_SCALE,
+                                              fontWeight: 900,
+                                              color: progressTextColor(group.summaryTask.progress),
+                                              textShadow: "0 1px 1px rgba(255,255,255,0.35)",
+                                              whiteSpace: "nowrap",
+                                            }}
+                                          >
+                                            {group.summaryTask.progress}%
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {!collapsed &&
+                                    group.items.map((task) => {
+                                      const pos = getBarPosition(task, weeks, colWidth);
+
+                                      return (
+                                        <div
+                                          key={task.id}
+                                          style={{
+                                            display: "grid",
+                                            gridTemplateColumns: `${leftInfoWidth}px repeat(${weeks.length}, ${colWidth}px)`,
+                                            borderBottom: "1px solid #eef2f6",
+                                          }}
+                                        >
+                                          <div
+                                            style={{
+                                              padding: "8px 10px",
+                                              borderRight: "1px solid #e5e7eb",
+                                              background: "#fff",
+                                              position: "sticky",
+                                              left: 0,
+                                              zIndex: 60,
+                                            }}
+                                          >
+                                            <div
+                                              style={{
+                                                display: "grid",
+                                                gridTemplateColumns: "1fr 56px 78px 52px",
+                                                columnGap: 8,
+                                                alignItems: "center",
+                                              }}
+                                            >
+                                              <div style={{ minWidth: 0 }}>
+                                                <div
+                                                  style={{
+                                                    display: "flex",
+                                                    gap: 6,
+                                                    flexWrap: "nowrap",
+                                                    alignItems: "center",
+                                                    marginBottom: 6,
+                                                    overflow: "hidden",
+                                                  }}
+                                                >
+                                                  <span
+                                                    style={{
+                                                      padding: "4px 10px",
+                                                      borderRadius: 999,
+                                                      fontSize: 6 * FONT_SCALE,
+                                                      border: "1px solid #d0d5dd",
+                                                      fontWeight: 800,
+                                                      lineHeight: 1.1,
+                                                      whiteSpace: "nowrap",
+                                                      flex: "0 0 auto",
+                                                    }}
+                                                  >
+                                                    {task.owner}
+                                                  </span>
+
+                                                  <span
+                                                    style={{
+                                                      padding: "4px 10px",
+                                                      borderRadius: 999,
+                                                      fontSize: 6 * FONT_SCALE,
+                                                      fontWeight: 800,
+                                                      lineHeight: 1.1,
+                                                      whiteSpace: "nowrap",
+                                                      flex: "0 0 auto",
+                                                      ...statusBadgeStyle(task.status),
+                                                    }}
+                                                  >
+                                                    {task.status}
+                                                  </span>
+                                                </div>
+
+                                                <div
+                                                  style={{
+                                                    fontWeight: 900,
+                                                    fontSize: 10 * FONT_SCALE,
+                                                    lineHeight: 1.18,
+                                                    display: "-webkit-box",
+                                                    WebkitLineClamp: 2,
+                                                    WebkitBoxOrient: "vertical",
+                                                    overflow: "hidden",
+                                                    wordBreak: "keep-all",
+                                                  }}
+                                                >
+                                                  {task.task}
+                                                </div>
+
+                                                <div
+                                                  style={{
+                                                    marginTop: 5,
+                                                    fontSize: 7 * FONT_SCALE,
+                                                    color: "#667085",
+                                                    fontWeight: 800,
+                                                    whiteSpace: "nowrap",
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                  }}
+                                                >
+                                                  {formatMD(task.start)} ~ {formatMD(task.end)} · {daysBetween(task.start, task.end)}일
+                                                </div>
+
+                                                {!!task.note && (
+                                                  <div
+                                                    style={{
+                                                      marginTop: 3,
+                                                      fontSize: 5.5 * FONT_SCALE,
+                                                      color: "#98a2b3",
+                                                      whiteSpace: "nowrap",
+                                                      overflow: "hidden",
+                                                      textOverflow: "ellipsis",
+                                                      fontWeight: 700,
+                                                    }}
+                                                  >
+                                                    {task.note}
+                                                  </div>
+                                                )}
+                                              </div>
+
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                max="100"
+                                                value={task.progress}
+                                                onChange={(e) => quickUpdate(task.id, "progress", e.target.value)}
+                                                style={{
+                                                  height: 28,
+                                                  width: "100%",
+                                                  fontSize: 6 * FONT_SCALE,
+                                                  padding: "0 4px",
+                                                  borderRadius: 8,
+                                                  border: "1px solid #d0d5dd",
+                                                  boxSizing: "border-box",
+                                                  fontWeight: 800,
+                                                  textAlign: "center",
+                                                }}
+                                              />
+
+                                              <select
+                                                value={task.status}
+                                                onChange={(e) => quickUpdate(task.id, "status", e.target.value)}
+                                                style={{
+                                                  height: 28,
+                                                  width: "100%",
+                                                  fontSize: 5.5 * FONT_SCALE,
+                                                  padding: "0 4px",
+                                                  borderRadius: 8,
+                                                  border: "1px solid #d0d5dd",
+                                                  boxSizing: "border-box",
+                                                  fontWeight: 800,
+                                                }}
+                                              >
+                                                {STATUSES.map((s) => (
+                                                  <option key={s} value={s}>
+                                                    {s}
+                                                  </option>
+                                                ))}
+                                              </select>
+
+                                              <button
+                                                onClick={() => deleteTask(task.id)}
+                                                style={{
+                                                  height: 28,
+                                                  cursor: "pointer",
+                                                  padding: "0 4px",
+                                                  fontSize: 5.2 * FONT_SCALE,
+                                                  fontWeight: 800,
+                                                }}
+                                              >
+                                                삭제
+                                              </button>
+                                            </div>
+                                          </div>
+
+                                          <div
+                                            style={{
+                                              gridColumn: `2 / span ${weeks.length}`,
+                                              position: "relative",
+                                              height: 50,
+                                            }}
+                                          >
+                                            <div
+                                              style={{
+                                                position: "absolute",
+                                                inset: 0,
+                                                display: "grid",
+                                                gridTemplateColumns: `repeat(${weeks.length}, ${colWidth}px)`,
+                                              }}
+                                            >
+                                              {weeks.map((w, idx) => (
+                                                <div
+                                                  key={`${w.label}_${idx}`}
+                                                  style={{
+                                                    borderRight: "1px solid #f2f4f7",
+                                                    background: idx === todayWeekIndex ? "rgba(239,68,68,0.04)" : undefined,
+                                                  }}
+                                                />
+                                              ))}
+                                            </div>
+
+                                            {todayWeekIndex >= 0 && (
+                                              <div
+                                                style={{
+                                                  position: "absolute",
+                                                  top: 0,
+                                                  bottom: 0,
+                                                  left: todayWeekIndex * colWidth + colWidth / 2,
+                                                  borderLeft: "2px dashed #ef4444",
+                                                  zIndex: 2,
+                                                }}
+                                              />
+                                            )}
+
+                                            <div
+                                              style={{
+                                                position: "absolute",
+                                                top: 11,
+                                                left: pos.left + 3,
+                                                width: pos.width,
+                                                height: 24,
+                                                background: "#e5e7eb",
+                                                borderRadius: 999,
+                                                overflow: "hidden",
+                                                boxShadow: "0 1px 2px rgba(16,24,40,0.08)",
+                                              }}
+                                            >
+                                              <div
+                                                style={{
+                                                  width: `${task.progress}%`,
+                                                  height: "100%",
+                                                  background: statusFillColor(task.status, group.color),
+                                                }}
+                                              />
+                                              <div
+                                                style={{
+                                                  position: "absolute",
+                                                  inset: 0,
+                                                  display: "flex",
+                                                  alignItems: "center",
+                                                  justifyContent: "space-between",
+                                                  padding: "0 8px",
+                                                  fontWeight: 800,
+                                                  color: "#344054",
+                                                }}
+                                              >
+                                                <span
+                                                  style={{
+                                                    fontSize: BAR_LABEL_FONT * FONT_SCALE,
+                                                    whiteSpace: "nowrap",
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                    maxWidth: "60%",
+                                                  }}
+                                                >
+                                                  {task.owner}
+                                                </span>
+                                                <span
+                                                  style={{
+                                                    fontSize: PROGRESS_FONT * FONT_SCALE,
+                                                    fontWeight: 900,
+                                                    color: progressTextColor(task.progress),
+                                                    textShadow: "0 1px 1px rgba(255,255,255,0.35)",
+                                                    whiteSpace: "nowrap",
+                                                  }}
+                                                >
+                                                  {task.progress}%
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
